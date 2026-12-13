@@ -181,7 +181,7 @@ function pickReward(i) {
 
 // ---------- rendering / saving ----------
 function render() {
-  if (EP.fast) return;
+  if (EP.fast) { EP.fx = []; return; } // never dump a simulation's FX backlog on screen
   var app = document.getElementById('app');
   var html;
   if (!G || G.screen === 'title') html = EP.renderTitle(G, EP.save.has());

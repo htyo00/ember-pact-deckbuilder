@@ -148,12 +148,25 @@ EP.mageArt = function () {
     '</svg>';
 };
 
-// Small flame emblem drawn on every card, tinted by the card's hue.
-EP.cardArt = function (hue) {
-  return '<svg viewBox="0 0 100 64" class="cardart" aria-hidden="true">' +
-    '<path d="M50 60 Q26 40 38 18 Q44 30 50 34 Q54 18 66 6 Q72 26 66 42 Q60 58 50 60Z" fill="hsl(' + hue + ',88%,55%)"/>' +
-    '<path d="M50 58 Q38 46 46 30 Q50 38 54 40 Q56 28 62 20 Q66 38 58 50 Q54 57 50 58Z" fill="hsl(' + hue + ',95%,72%)"/>' +
-    '<circle cx="50" cy="50" r="5" fill="#fff3c4"/></svg>';
+// Card emblem by type, tinted by the card's hue: attack = flame blade,
+// skill = shield, power = crowned orb — readable at a glance in a fanned hand.
+EP.cardArt = function (hue, type) {
+  var main = 'hsl(' + hue + ',88%,55%)', lite = 'hsl(' + hue + ',95%,72%)';
+  var flame = '<path d="M50 60 Q26 40 38 18 Q44 30 50 34 Q54 18 66 6 Q72 26 66 42 Q60 58 50 60Z" fill="' + main + '"/>' +
+    '<path d="M50 58 Q38 46 46 30 Q50 38 54 40 Q56 28 62 20 Q66 38 58 50 Q54 57 50 58Z" fill="' + lite + '"/>' +
+    '<circle cx="50" cy="50" r="5" fill="#fff3c4"/>';
+  var emblem = flame;
+  if (type === 'skill') {
+    emblem = '<path d="M50 4 L82 14 V34 Q82 54 50 62 Q18 54 18 34 V14 Z" fill="' + main + '"/>' +
+      '<path d="M50 11 L74 19 V34 Q74 49 50 55 Q26 49 26 34 V19 Z" fill="' + lite + '" opacity=".55"/>' + flame;
+  } else if (type === 'power') {
+    emblem = '<circle cx="50" cy="36" r="24" fill="none" stroke="' + lite + '" stroke-width="4"/>' +
+      '<path d="M32 14 L40 4 L50 13 L60 4 L68 14 L64 22 H36 Z" fill="#ffd76a"/>' + flame;
+  } else if (type === 'attack') {
+    emblem = '<path d="M14 58 L74 8 L80 14 L30 62 L18 64 Z" fill="#e8ecf4" opacity=".9"/>' +
+      '<rect x="10" y="50" width="20" height="6" rx="3" transform="rotate(-42 20 53)" fill="#ffd76a"/>' + flame;
+  }
+  return '<svg viewBox="0 0 100 64" class="cardart" aria-hidden="true">' + emblem + '</svg>';
 };
 
 EP.cardHTML = function (inst, opts) {
@@ -167,9 +180,10 @@ EP.cardHTML = function (inst, opts) {
     'aria-label="' + esc(s.name) + ', cost ' + s.cost + '">' +
     '<span class="cost">' + s.cost + '</span>' + key +
     '<span class="cardname">' + esc(s.name) + '</span>' +
-    EP.cardArt(s.hue) +
+    EP.cardArt(s.hue, s.type) +
     '<span class="cardtype">' + s.type + (s.rarity !== 'starter' ? ' · ' + s.rarity : '') + '</span>' +
     '<span class="cardtext">' + EP.cardText(inst) + '</span>' +
+    (s.burn ? '<span class="burnpips" title="Burn ' + s.burn + ' of your own cards">' + '🔥'.repeat(s.burn) + '</span>' : '') +
     (opts.price != null ? '<span class="price">' + opts.price + ' gold</span>' : '') +
     '</button>';
 };
@@ -219,8 +233,8 @@ EP.renderMap = function (G) {
   reach.forEach(function (r) { reachKey[r.row + ':' + r.idx] = true; });
   // Node positions: boss top, row 3..0 below. Percentages inside the map panel.
   var posOf = function (row, node) {
-    if (row === 4) return { x: 50, y: 9 };
-    return { x: node.x * 100, y: 88 - row * 19 };
+    if (row === 4) return { x: 50, y: 11 };
+    return { x: node.x * 100, y: 89 - row * 18.5 };
   };
   var lines = '';
   G.map.rows.forEach(function (row, r) {
@@ -249,9 +263,9 @@ EP.renderMap = function (G) {
   G.map.rows.forEach(function (row, r) { row.forEach(function (node, i) { nodes += drawNode(r, i, node); }); });
   nodes += drawNode(4, 0, G.map.boss);
   return EP.topBar(G) + '<main class="screen map-screen">' +
-    '<h2 class="screen-title">Act ' + G.act + ' — choose your path</h2>' +
+    '<h2 class="screen-title">Act ' + G.act + ' of 3 — choose your path</h2>' +
     '<div class="mappanel"><svg class="maplines" viewBox="0 0 100 100" preserveAspectRatio="none">' + lines + '</svg>' + nodes + '</div>' +
-    '<p class="hint">★ Elite drops a relic · ♥ Rest heals or upgrades · $ Shop · ? Mystery · ♛ Boss</p>' +
+    '<p class="hint">Glowing nodes are reachable · ✓ done · ★ Elite drops a relic · ♥ Rest heals or upgrades · $ Shop · ? Mystery · ♛ Boss ends the act</p>' +
     '</main>';
 };
 
@@ -292,6 +306,12 @@ EP.renderBattle = function (G) {
         '<div class="badges">' + enemyBadges + '</div>' +
       '</div>' +
     '</div>' +
+    '<div class="battlechips">' +
+      '<span class="battlechip">' + (b.kind === 'boss' ? '♛ Act ' + G.act + ' Boss' : b.kind === 'elite' ? '★ Elite — drops a relic' : '⚔ Act ' + G.act + ' battle') + '</span>' +
+      '<span class="battlechip">🔥 Burned this battle: <b>' + b.burnedCount + '</b></span>' +
+      '<span class="battlechip">Cards left: <b>' + (b.draw.length + b.hand.length + b.discard.length) + '</b></span>' +
+      '<span class="battlechip">Deck: <b>' + G.deck.length + '</b> · Relics: <b>' + G.relics.length + '</b></span>' +
+    '</div>' +
     '<div class="burnrule">🔥 <b>Burn</b> exhausts your own cards: discard → deck → hand → take 3 damage. Burned cards return after the battle.</div>' +
     '<div class="handrow">' +
       '<div class="pilebox"><div class="pile drawpile" title="Draw pile">' + b.draw.length + '</div><span>Deck</span></div>' +
@@ -311,12 +331,21 @@ EP.renderReward = function (G) {
   var cards = r.cards.map(function (inst, i) {
     return EP.cardHTML(inst, { act: 'reward', arg: i, playable: true });
   }).join('');
+  var mix = { attack: 0, skill: 0, power: 0 };
+  G.deck.forEach(function (d) { mix[EP.CARDS[d.id].type]++; });
+  var deckStrip = '<div class="battlechips">' +
+    '<span class="battlechip">Your deck: <b>' + G.deck.length + '</b> cards</span>' +
+    '<span class="battlechip">⚔ ' + mix.attack + ' attacks</span>' +
+    '<span class="battlechip">🛡 ' + mix.skill + ' skills</span>' +
+    '<span class="battlechip">♛ ' + mix.power + ' powers</span>' +
+    '<span class="battlechip">Relics: <b>' + G.relics.length + '</b>' +
+    (G.relics.length ? ' — ' + G.relics.map(function (id) { return EP.RELICS[id].name; }).join(', ') : '') + '</span></div>';
   return EP.topBar(G) + '<main class="screen reward-screen">' +
     '<h2 class="screen-title">Victory! +' + r.gold + ' gold</h2>' +
     (r.relic ? '<div class="relic-banner"><span class="relic-big">' + EP.RELICS[r.relic].icon + '</span>' +
       '<div><b>Relic: ' + EP.RELICS[r.relic].name + '</b><br>' + EP.RELICS[r.relic].text + '</div></div>' : '') +
-    '<p class="hint">Choose 1 card for your deck:</p>' +
-    '<div class="cardrow">' + cards + '</div>' +
+    '<p class="hint">Choose <b>1 of 3</b> cards for your deck (' + G.deck.length + ' cards now) — or skip to stay lean:</p>' +
+    '<div class="cardrow">' + cards + '</div>' + deckStrip +
     '<button type="button" class="bigbtn" data-act="reward" data-arg="-1">Skip card</button>' +
     '</main>';
 };
